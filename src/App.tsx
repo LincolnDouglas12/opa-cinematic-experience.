@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import Lenis from 'lenis'
+import * as THREE from 'three'
 import { ArrowDown, ArrowRight, ArrowUpRight, Check, ChevronDown, Clock3, Instagram, MapPin, Menu, Minus, Plus, ShoppingBag, Sparkles, X } from 'lucide-react'
 
 type Product = { id:number; name:string; desc:string; price:number; category:string; image:string; tag?:string }
@@ -23,6 +27,55 @@ export default function App(){
  const [address,setAddress]=useState('')
  const [note,setNote]=useState('')
  const [orderSent,setOrderSent]=useState(false)
+ useEffect(()=>{
+  gsap.registerPlugin(ScrollTrigger)
+  const lenis=new Lenis({duration:1.15,smoothWheel:true})
+  lenis.on('scroll',ScrollTrigger.update)
+  const tick=(time:number)=>lenis.raf(time*1000)
+  gsap.ticker.add(tick)
+  gsap.ticker.lagSmoothing(0)
+  const ctx=gsap.context(()=>{
+   gsap.utils.toArray<HTMLElement>('.reveal').forEach(el=>{
+    gsap.fromTo(el,{autoAlpha:0,y:42},{autoAlpha:1,y:0,duration:1.05,ease:'power3.out',scrollTrigger:{trigger:el,start:'top 88%',once:true}})
+   })
+   gsap.to('.hero-image img',{yPercent:11,scale:1.08,ease:'none',scrollTrigger:{trigger:'.hero',start:'top top',end:'bottom top',scrub:true}})
+   gsap.to('.round-stamp',{rotation:28,y:18,ease:'none',scrollTrigger:{trigger:'.hero',start:'top top',end:'bottom top',scrub:true}})
+  })
+  let renderer:THREE.WebGLRenderer|undefined
+  let frame=0
+  const mount=document.getElementById('ambient-canvas')
+  if(mount){
+   try{
+    renderer=new THREE.WebGLRenderer({alpha:true,antialias:true})
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5))
+    renderer.setSize(mount.clientWidth,mount.clientHeight)
+    mount.appendChild(renderer.domElement)
+    const scene=new THREE.Scene()
+    const camera=new THREE.PerspectiveCamera(55,mount.clientWidth/mount.clientHeight,.1,100)
+    camera.position.z=8
+    const positions=new Float32Array(360*3)
+    for(let i=0;i<360;i++){positions[i*3]=(Math.random()-.5)*13;positions[i*3+1]=(Math.random()-.5)*8;positions[i*3+2]=(Math.random()-.5)*5}
+    const geometry=new THREE.BufferGeometry()
+    geometry.setAttribute('position',new THREE.BufferAttribute(positions,3))
+    const material=new THREE.PointsMaterial({color:0xc7a66a,size:.025,transparent:true,opacity:.8})
+    const points=new THREE.Points(geometry,material)
+    scene.add(points)
+    const resize=()=>{if(!mount||!renderer)return;renderer.setSize(mount.clientWidth,mount.clientHeight);camera.aspect=mount.clientWidth/Math.max(mount.clientHeight,1);camera.updateProjectionMatrix()}
+    window.addEventListener('resize',resize)
+    const animate=()=>{frame=requestAnimationFrame(animate);points.rotation.y+=.0007;points.rotation.x+=.00025;renderer?.render(scene,camera)}
+    animate()
+    ;(mount as HTMLElement & {__opaResize?:()=>void}).__opaResize=resize
+   }catch(e){console.warn('WebGL indisponível; mantendo a experiência sem partículas.',e)}
+  }
+  return()=>{
+   ctx.revert()
+   gsap.ticker.remove(tick)
+   lenis.destroy()
+   cancelAnimationFrame(frame)
+   if(mount){const resize=(mount as HTMLElement & {__opaResize?:()=>void}).__opaResize;if(resize)window.removeEventListener('resize',resize);mount.innerHTML=''}
+   renderer?.dispose()
+  }
+ },[])
  const categories=['Todos','Burgers','Acompanhamentos','Bebidas']
  const visible=useMemo(()=>category==='Todos'?products:products.filter(p=>p.category===category),[category])
  const count=Object.values(cart).reduce((a,b)=>a+b,0)
@@ -37,7 +90,7 @@ export default function App(){
   <main id="inicio">
    <section className="hero">
     <div className="hero-copy"><div className="eyebrow"><span className="dot"/> BURGER BAR • JUIZ DE FORA</div><h1>Mais que<br/>comida. <em>Conexão.</em></h1><p>O sabor aproxima. A conversa acontece. E o momento vira história. Chega mais, a casa é sua.</p><div className="hero-actions"><a className="btn-primary" href="#cardapio">Explorar cardápio <ArrowUpRight size={17}/></a><a className="text-link" href="#historia">Conheça a Opa <ArrowDown size={15}/></a></div><div className="hero-note"><div className="avatars"><span>O</span><span>+</span><span>♡</span></div><div><strong>Feito pra compartilhar</strong><small>Comida boa. Gente perto.</small></div></div></div>
-    <div className="hero-visual"><div className="hero-image"><img src="https://images.unsplash.com/photo-1550547660-d9450f859349?w=1400&q=90" alt="Hambúrguer artesanal suculento"/><div className="image-shade"/></div><div className="round-stamp"><span>GOOD FOOD</span><b>GOOD<br/>MOOD</b><span>OPA CONNECT ✳</span></div><div className="hero-caption"><span>01 / 06</span><span>O sabor de estar junto.</span></div></div>
+    <div className="hero-visual"><div id="ambient-canvas" aria-hidden="true"/><div className="hero-image"><img src="https://images.unsplash.com/photo-1550547660-d9450f859349?w=1400&q=90" alt="Hambúrguer artesanal suculento"/><div className="image-shade"/></div><div className="round-stamp"><span>GOOD FOOD</span><b>GOOD<br/>MOOD</b><span>OPA CONNECT ✳</span></div><div className="hero-caption"><span>01 / 06</span><span>O sabor de estar junto.</span></div></div>
     <div className="hero-scroll">SCROLL PARA DESCOBRIR <ArrowDown size={14}/></div>
    </section>
    <section className="ticker" aria-label="Manifesto"><div className="ticker-track">{Array.from({length:4}).map((_,i)=><span key={i}>COMIDA QUE CONECTA <b>✳</b> GENTE QUE INSPIRA <b>✳</b> MOMENTOS QUE FICAM <b>✳</b></span>)}</div></section>
